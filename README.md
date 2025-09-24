@@ -94,7 +94,7 @@ brew install pnpm
 
 1. **Clone the repository**
    ```bash
-   git clone <repository-url>
+   git clone (https://github.com/Sweta1G/poll-system)
    cd live-polling-system
    ```
 
