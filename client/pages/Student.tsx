@@ -19,6 +19,8 @@ export default function Student() {
     const socket = getSocket();
     
     const handlePollUpdate = (state: any) => {
+      console.log('Student poll update received:', { phase: state.phase, hasVoted: state.hasVoted, votes: state.votes, submissions: state.submissions });
+      
       if (state.phase === 'active') {
         // Only reset voting state if this is a NEW poll (different question)
         const isNewPoll = !currentPoll || currentPoll.question !== state.question;
@@ -28,7 +30,7 @@ export default function Student() {
           options: state.options
         });
         
-        // Update live vote data
+        // Update live vote data - ensure we have the latest from server
         setLiveVotes(state.votes || []);
         setTotalSubmissions(state.submissions || 0);
         
@@ -37,8 +39,9 @@ export default function Student() {
         }
         setPollResult(null);
         
-        // Use server's hasVoted status instead of local state
-        setHasVoted(state.hasVoted || false);
+        // Use server's hasVoted status and sync with local state
+        const serverHasVoted = state.hasVoted || false;
+        setHasVoted(serverHasVoted);
         
         setTimeLeft(state.deadline ? Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000)) : 0);
       } else if (state.phase === 'results') {
@@ -282,9 +285,12 @@ export default function Student() {
               {/* Live Results - Same as Teacher View */}
               <div className="p-6 space-y-4">
                 {currentPoll.options.map((opt: string, i: number) => {
-                  const total = Math.max(1, totalSubmissions || 1);
+                  // Use same calculation as teacher: total votes cast, not submissions count
+                  const total = Math.max(1, liveVotes.reduce((a, b) => a + b, 0));
                   const votes = liveVotes[i] || 0;
-                  const pct = Math.round((votes / total) * 100);
+                  const pct = total > 0 ? Math.round((votes / total) * 100) : 0;
+                  
+                  console.log(`Option ${i}: votes=${votes}, total=${total}, pct=${pct}%`);
                   
                   return (
                     <div key={i} className="space-y-2">
