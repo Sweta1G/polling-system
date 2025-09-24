@@ -12,6 +12,7 @@ export interface PollState {
   participants: number;
   deadline: number | null; // epoch ms
   correctAnswers?: boolean[];
+  hasVoted?: boolean; // indicates if this specific student has voted
 }
 
 interface HistoryItem {
@@ -228,8 +229,17 @@ export class PollManager {
 
   private emitState(target?: Socket) {
     const payload = this.getState();
-    if (target) target.emit("poll:update", payload);
-    else this.io.emit("poll:update", payload);
+    if (target) {
+      // For individual socket, add whether this specific student has voted
+      const hasVoted = this.answers.has(target.id);
+      target.emit("poll:update", { ...payload, hasVoted });
+    } else {
+      // For broadcast, each socket will get their own hasVoted status
+      this.io.sockets.sockets.forEach((socket) => {
+        const hasVoted = this.answers.has(socket.id);
+        socket.emit("poll:update", { ...payload, hasVoted });
+      });
+    }
   }
 
   private emitParticipants(target?: Socket) {

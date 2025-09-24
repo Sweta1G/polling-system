@@ -28,4 +28,5 @@ export interface PollState {
   participants: number;
   deadline: number | null; // epoch ms
   correctAnswers?: boolean[];
+  hasVoted?: boolean; // indicates if this specific student has voted
 }

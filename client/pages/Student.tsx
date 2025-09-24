@@ -12,6 +12,8 @@ export default function Student() {
   const [isKicked, setIsKicked] = useState(false);
   const [pollResult, setPollResult] = useState<any>(null);
   const [timeLeft, setTimeLeft] = useState<number>(0);
+  const [liveVotes, setLiveVotes] = useState<number[]>([]); // Track live vote counts
+  const [totalSubmissions, setTotalSubmissions] = useState<number>(0); // Track total submissions
 
   useEffect(() => {
     const socket = getSocket();
@@ -25,29 +27,44 @@ export default function Student() {
           question: state.question,
           options: state.options
         });
-        setSelectedOption(null);
+        
+        // Update live vote data
+        setLiveVotes(state.votes || []);
+        setTotalSubmissions(state.submissions || 0);
+        
+        if (isNewPoll) {
+          setSelectedOption(null);
+        }
         setPollResult(null);
         
-        // Only reset hasVoted if this is a completely new poll
-        if (isNewPoll) {
-          setHasVoted(false);
-        }
+        // Use server's hasVoted status instead of local state
+        setHasVoted(state.hasVoted || false);
         
         setTimeLeft(state.deadline ? Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000)) : 0);
       } else if (state.phase === 'results') {
         setCurrentPoll(null);
-        setPollResult({
-          question: state.question,
-          options: state.options,
-          votes: state.votes,
-          totalVotes: state.submissions,
-          correctAnswers: state.correctAnswers
-        });
-        setHasVoted(false);
+        setLiveVotes([]);
+        setTotalSubmissions(0);
+        // Only show results if the student has voted
+        if (state.hasVoted) {
+          setPollResult({
+            question: state.question,
+            options: state.options,
+            votes: state.votes,
+            totalVotes: state.submissions,
+            correctAnswers: state.correctAnswers
+          });
+        } else {
+          setPollResult(null);
+        }
+        setHasVoted(state.hasVoted || false);
         setTimeLeft(0);
       } else {
         setCurrentPoll(null);
+        setLiveVotes([]);
+        setTotalSubmissions(0);
         setPollResult(null);
+        setHasVoted(false);
         setTimeLeft(0);
       }
     };
@@ -100,7 +117,8 @@ export default function Student() {
       setSelectedOption(index);
       const socket = getSocket();
       socket.emit('student:submit', { optionIndex: index });
-      setHasVoted(true);
+      // Don't set hasVoted here - let the server response handle it
+      // setHasVoted(true);
     }
   };
 
@@ -240,58 +258,62 @@ export default function Student() {
     );
   }
 
+  // Show live poll results for students who have voted (same as teacher view)
   if (hasVoted && currentPoll) {
     return (
       <AppLayout>
         <div className="min-h-screen bg-gray-50 p-6">
           <div className="max-w-2xl mx-auto">
             <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
+              {/* Question Header */}
               <div className="bg-gray-800 text-white p-6">
                 <div className="flex items-center justify-between">
-                  <h1 className="text-xl font-semibold">Question</h1>
-                  <div className="text-red-400 font-mono">
-                    ⏱ 00:00
-                  </div>
+                  <h2 className="text-xl font-semibold">Question</h2>
+                  {timeLeft > 0 && (
+                    <div className="text-red-400 font-mono">
+                      ⏱ {formatTime(timeLeft)}
+                    </div>
+                  )}
                 </div>
                 <p className="text-gray-300 mt-2">{currentPoll.question}</p>
               </div>
 
-              <div className="p-6 space-y-3">
-                {currentPoll.options.map((option: string, index: number) => (
-                  <div
-                    key={index}
-                    className={`flex items-center p-4 rounded-lg border-2 ${
-                      selectedOption === index
-                        ? 'border-purple-500 bg-purple-50'
-                        : 'border-gray-200 bg-gray-50'
-                    }`}
-                  >
-                    <div className={`w-5 h-5 rounded-full border-2 mr-4 flex items-center justify-center ${
-                      selectedOption === index
-                        ? 'border-purple-500 bg-purple-500'
-                        : 'border-gray-400'
-                    }`}>
-                      {selectedOption === index && (
-                        <div className="w-2 h-2 rounded-full bg-white"></div>
-                      )}
+              {/* Live Results - Same as Teacher View */}
+              <div className="p-6 space-y-4">
+                {currentPoll.options.map((opt: string, i: number) => {
+                  const total = Math.max(1, totalSubmissions || 1);
+                  const votes = liveVotes[i] || 0;
+                  const pct = Math.round((votes / total) * 100);
+                  
+                  return (
+                    <div key={i} className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium text-white ${
+                            selectedOption === i ? 'bg-green-500' : 'bg-primary'
+                          }`}>
+                            {i + 1}
+                          </div>
+                          <span className="font-medium">{opt}</span>
+                          {selectedOption === i && (
+                            <span className="text-sm bg-green-100 text-green-800 px-2 py-1 rounded-full font-medium">
+                              Your Choice
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-lg font-bold">{pct}%</span>
+                      </div>
+                      <div className="h-3 w-full rounded-full bg-gray-200 overflow-hidden">
+                        <div 
+                          className={`h-full transition-all duration-500 ${
+                            selectedOption === i ? 'bg-green-500' : 'bg-primary'
+                          }`} 
+                          style={{ width: `${pct}%` }} 
+                        />
+                      </div>
                     </div>
-                    <span className={`text-gray-900 font-medium ${
-                      selectedOption === index ? 'font-bold' : ''
-                    }`}>{option}</span>
-                    {selectedOption === index && (
-                      <span className="ml-auto text-sm bg-purple-100 text-purple-800 px-3 py-1 rounded-full font-medium">
-                        Your Answer
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              <div className="p-6 pt-0">
-                <div className="text-center text-gray-600 bg-blue-50 border border-blue-200 rounded-lg p-4">
-                  <div className="text-sm font-medium text-blue-800 mb-1">Vote Submitted!</div>
-                  <div className="text-sm text-blue-600">Waiting for other students to complete their answers...</div>
-                </div>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -362,6 +384,34 @@ export default function Student() {
     );
   }
 
+  // Show message for students who didn't vote when poll ended
+  if (!hasVoted && !currentPoll && !pollResult) {
+    // This could be either waiting for new poll or they missed the previous one
+    // We need to check if we just came from a results phase
+    // For now, let's show a generic waiting message
+    return (
+      <AppLayout>
+        <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
+          <div className="max-w-md w-full text-center">
+            <div className="bg-white rounded-2xl shadow-lg p-12">
+              <div className="mb-6">
+                <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-purple-100 text-purple-800">
+                  📋 Intervue Poll
+                </span>
+              </div>
+              <div className="animate-spin w-12 h-12 border-4 border-purple-200 border-t-purple-600 rounded-full mx-auto mb-6"></div>
+              <h2 className="text-2xl font-bold text-gray-900 mb-4">Wait for the teacher to ask questions..</h2>
+              <div className="text-sm text-gray-500 mt-8">
+                Connected as: <span className="font-medium text-purple-600">{studentName}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <ChatWidget role="student" />
+      </AppLayout>
+    );
+  }
+
   return (
     <AppLayout>
       <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
@@ -376,7 +426,6 @@ export default function Student() {
             <h2 className="text-2xl font-bold text-gray-900 mb-4">Wait for the teacher to ask questions..</h2>
             <div className="text-sm text-gray-500 mt-8">
               Connected as: <span className="font-medium text-purple-600">{studentName}</span>
-              {console.log('Displaying studentName:', studentName, 'Length:', studentName.length)}
             </div>
           </div>
         </div>
