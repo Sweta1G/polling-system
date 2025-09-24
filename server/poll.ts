@@ -228,16 +228,19 @@ export class PollManager {
   }
 
   private emitState(target?: Socket) {
-    const payload = this.getState();
+    const basePayload = this.getState();
+    
     if (target) {
       // For individual socket, add whether this specific student has voted
       const hasVoted = this.answers.has(target.id);
-      target.emit("poll:update", { ...payload, hasVoted });
+      const payload = { ...basePayload, hasVoted };
+      target.emit("poll:update", payload);
     } else {
-      // For broadcast, each socket will get their own hasVoted status
+      // For broadcast, send the same base data to everyone, then add individual hasVoted
       this.io.sockets.sockets.forEach((socket) => {
         const hasVoted = this.answers.has(socket.id);
-        socket.emit("poll:update", { ...payload, hasVoted });
+        const payload = { ...basePayload, hasVoted };
+        socket.emit("poll:update", payload);
       });
     }
   }

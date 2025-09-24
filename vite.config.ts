@@ -45,8 +45,25 @@ function expressPlugin(): Plugin {
         const { PollManager } = await import("./server/poll");
         const io = new Server(httpServer, {
           path: "/socket.io",
-          cors: { origin: true, credentials: true },
+          cors: { 
+            origin: true, 
+            credentials: true,
+            methods: ["GET", "POST"]
+          },
+          // Same configuration as production for consistency
+          transports: ["polling", "websocket"],
+          allowEIO3: true,
+          pingTimeout: 60000,
+          pingInterval: 25000,
+          upgradeTimeout: 30000,
+          allowUpgrades: true,
         });
+        
+        // Add connection logging for development debugging
+        io.on('connection', (socket) => {
+          console.log(`DEV: Client connected: ${socket.id} via ${socket.conn.transport.name}`);
+        });
+        
         const manager = new PollManager(io);
         manager.attach();
       }

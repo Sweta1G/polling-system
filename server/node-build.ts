@@ -30,8 +30,30 @@ import("socket.io").then(({ Server }) => {
   import("./routes/poll").then(({ PollManager }) => {
     const io = new Server(httpServer, {
       path: "/socket.io",
-      cors: { origin: true, credentials: true },
+      cors: { 
+        origin: true, 
+        credentials: true,
+        methods: ["GET", "POST"]
+      },
+      // Enhanced configuration for better Render compatibility
+      transports: ["polling", "websocket"],
+      allowEIO3: true,
+      pingTimeout: 60000,
+      pingInterval: 25000,
+      upgradeTimeout: 30000,
+      // Allow polling first, then upgrade
+      allowUpgrades: true,
     });
+    
+    // Add connection logging for production debugging
+    io.on('connection', (socket) => {
+      console.log(`Client connected: ${socket.id} via ${socket.conn.transport.name}`);
+      
+      socket.on('disconnect', (reason) => {
+        console.log(`Client disconnected: ${socket.id}, reason: ${reason}`);
+      });
+    });
+    
     const manager = new PollManager(io);
     manager.attach();
   });

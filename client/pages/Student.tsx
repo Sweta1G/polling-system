@@ -12,14 +12,25 @@ export default function Student() {
   const [isKicked, setIsKicked] = useState(false);
   const [pollResult, setPollResult] = useState<any>(null);
   const [timeLeft, setTimeLeft] = useState<number>(0);
-  const [liveVotes, setLiveVotes] = useState<number[]>([]); // Track live vote counts
-  const [totalSubmissions, setTotalSubmissions] = useState<number>(0); // Track total submissions
+  // Store the complete poll state from server for exact matching with teacher
+  const [serverPollState, setServerPollState] = useState<any>(null);
 
   useEffect(() => {
     const socket = getSocket();
     
     const handlePollUpdate = (state: any) => {
-      console.log('Student poll update received:', { phase: state.phase, hasVoted: state.hasVoted, votes: state.votes, submissions: state.submissions });
+      // Add debug logging for production
+      if (window.location.hostname !== 'localhost') {
+        console.log('Poll update received:', { 
+          phase: state.phase, 
+          hasVoted: state.hasVoted, 
+          votesLength: state.votes?.length,
+          question: state.question?.substring(0, 20) + '...' 
+        });
+      }
+      
+      // Store the complete server state for exact teacher matching
+      setServerPollState(state);
       
       if (state.phase === 'active') {
         // Only reset voting state if this is a NEW poll (different question)
@@ -29,10 +40,6 @@ export default function Student() {
           question: state.question,
           options: state.options
         });
-        
-        // Update live vote data - ensure we have the latest from server
-        setLiveVotes(state.votes || []);
-        setTotalSubmissions(state.submissions || 0);
         
         if (isNewPoll) {
           setSelectedOption(null);
@@ -46,8 +53,6 @@ export default function Student() {
         setTimeLeft(state.deadline ? Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000)) : 0);
       } else if (state.phase === 'results') {
         setCurrentPoll(null);
-        setLiveVotes([]);
-        setTotalSubmissions(0);
         setTimeLeft(0);
         // Only show results if the student has voted
         if (state.hasVoted) {
@@ -65,8 +70,6 @@ export default function Student() {
         setHasVoted(state.hasVoted || false);
       } else {
         setCurrentPoll(null);
-        setLiveVotes([]);
-        setTotalSubmissions(0);
         setPollResult(null);
         setHasVoted(false);
         setTimeLeft(0);
@@ -285,12 +288,11 @@ export default function Student() {
               {/* Live Results - Same as Teacher View */}
               <div className="p-6 space-y-4">
                 {currentPoll.options.map((opt: string, i: number) => {
-                  // Use same calculation as teacher: total votes cast, not submissions count
-                  const total = Math.max(1, liveVotes.reduce((a, b) => a + b, 0));
-                  const votes = liveVotes[i] || 0;
-                  const pct = total > 0 ? Math.round((votes / total) * 100) : 0;
-                  
-                  console.log(`Option ${i}: votes=${votes}, total=${total}, pct=${pct}%`);
+                  // Use exact same calculation as teacher from server state
+                  const votes = serverPollState?.votes || [];
+                  const total = Math.max(1, votes.reduce((a: number, b: number) => a + b, 0));
+                  const voteCount = votes[i] || 0;
+                  const pct = total > 0 ? Math.round((voteCount / total) * 100) : 0;
                   
                   return (
                     <div key={i} className="space-y-2">
