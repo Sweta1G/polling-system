@@ -45,6 +45,7 @@ export default function Student() {
         setCurrentPoll(null);
         setLiveVotes([]);
         setTotalSubmissions(0);
+        setTimeLeft(0);
         // Only show results if the student has voted
         if (state.hasVoted) {
           setPollResult({
@@ -57,8 +58,8 @@ export default function Student() {
         } else {
           setPollResult(null);
         }
+        // Keep the hasVoted status from server
         setHasVoted(state.hasVoted || false);
-        setTimeLeft(0);
       } else {
         setCurrentPoll(null);
         setLiveVotes([]);
@@ -117,8 +118,8 @@ export default function Student() {
       setSelectedOption(index);
       const socket = getSocket();
       socket.emit('student:submit', { optionIndex: index });
-      // Don't set hasVoted here - let the server response handle it
-      // setHasVoted(true);
+      // Set hasVoted immediately for instant UI feedback
+      setHasVoted(true);
     }
   };
 
@@ -258,8 +259,8 @@ export default function Student() {
     );
   }
 
-  // Show live poll results for students who have voted (same as teacher view)
-  if (hasVoted && currentPoll) {
+  // Show live poll results for students who have voted during active phase
+  if (hasVoted && currentPoll && timeLeft > 0) {
     return (
       <AppLayout>
         <div className="min-h-screen bg-gray-50 p-6">
