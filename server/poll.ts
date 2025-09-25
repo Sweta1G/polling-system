@@ -229,18 +229,46 @@ export class PollManager {
 
   private emitState(target?: Socket) {
     const basePayload = this.getState();
+    const timestamp = Date.now();
     
     if (target) {
       // For individual socket, add whether this specific student has voted
       const hasVoted = this.answers.has(target.id);
-      const payload = { ...basePayload, hasVoted };
+      const payload = { ...basePayload, hasVoted, timestamp };
+      
+      // TRIPLE EMIT TO ENSURE DELIVERY
       target.emit("poll:update", payload);
+      target.emit("poll:state", payload);
+      target.emit("poll:sync", payload);
+      
+      console.log(`📤 Individual state sent to ${target.id}:`, {
+        hasVoted,
+        phase: basePayload.phase,
+        votes: basePayload.votes,
+        timestamp: new Date(timestamp).toISOString()
+      });
     } else {
-      // For broadcast, send the same base data to everyone, then add individual hasVoted
+      // BROADCAST TO ALL CLIENTS WITH MULTIPLE EVENTS
+      this.io.emit("poll:update", basePayload);
+      this.io.emit("poll:state", basePayload);
+      this.io.emit("poll:sync", { ...basePayload, timestamp });
+      
+      // ALSO SEND INDIVIDUAL STATES
       this.io.sockets.sockets.forEach((socket) => {
         const hasVoted = this.answers.has(socket.id);
-        const payload = { ...basePayload, hasVoted };
-        socket.emit("poll:update", payload);
+        const personalPayload = { ...basePayload, hasVoted, timestamp };
+        
+        // MULTIPLE EMIT ATTEMPTS
+        socket.emit("poll:update", personalPayload);
+        socket.emit("poll:personal", personalPayload);
+        socket.emit("poll:sync", personalPayload);
+      });
+      
+      console.log(`📊 BROADCAST state to ${this.io.sockets.sockets.size} clients:`, {
+        phase: basePayload.phase,
+        votes: basePayload.votes,
+        participants: this.participants.size,
+        timestamp: new Date(timestamp).toISOString()
       });
     }
   }

@@ -19,15 +19,19 @@ export default function Student() {
     const socket = getSocket();
     
     const handlePollUpdate = (state: any) => {
-      // Add debug logging for production
-      if (window.location.hostname !== 'localhost') {
-        console.log('Poll update received:', { 
-          phase: state.phase, 
-          hasVoted: state.hasVoted, 
-          votesLength: state.votes?.length,
-          question: state.question?.substring(0, 20) + '...' 
-        });
-      }
+      // 🔥 AGGRESSIVE DEBUG LOGGING FOR DEPLOYMENT
+      console.log('🔥 STUDENT POLL UPDATE:', {
+        phase: state.phase,
+        hasVoted: state.hasVoted,
+        question: state.question,
+        votes: state.votes,
+        submissions: state.submissions,
+        deadline: state.deadline,
+        currentTime: Date.now(),
+        timeLeft: state.deadline ? Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000)) : 0,
+        hostname: window.location.hostname,
+        timestamp: new Date().toISOString()
+      });
       
       // Store the complete server state for exact teacher matching
       setServerPollState(state);
@@ -44,11 +48,23 @@ export default function Student() {
         if (isNewPoll) {
           setSelectedOption(null);
         }
-        setPollResult(null);
         
         // Use server's hasVoted status and sync with local state
         const serverHasVoted = state.hasVoted || false;
         setHasVoted(serverHasVoted);
+        
+        // 🔥 SHOW LIVE RESULTS TO STUDENTS WHO HAVE VOTED
+        if (serverHasVoted) {
+          setPollResult({
+            question: state.question,
+            options: state.options,
+            votes: state.votes,
+            totalVotes: state.submissions,
+            correctAnswers: state.correctAnswers
+          });
+        } else {
+          setPollResult(null);
+        }
         
         setTimeLeft(state.deadline ? Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000)) : 0);
       } else if (state.phase === 'results') {
@@ -82,12 +98,20 @@ export default function Student() {
       setPollResult(null);
     };
 
+    // LISTEN FOR MULTIPLE EVENT TYPES TO CATCH ALL UPDATES
     socket.on('poll:update', handlePollUpdate);
-    socket.on('system:kicked', handleKicked);
+    socket.on('poll:state', handlePollUpdate);
+    socket.on('poll:sync', handlePollUpdate);
+    socket.on('poll:personal', handlePollUpdate);
+    socket.on('student:kicked', handleKicked);
 
     return () => {
+      // CLEANUP ALL EVENT LISTENERS
       socket.off('poll:update', handlePollUpdate);
-      socket.off('system:kicked', handleKicked);
+      socket.off('poll:state', handlePollUpdate);
+      socket.off('poll:sync', handlePollUpdate);
+      socket.off('poll:personal', handlePollUpdate);
+      socket.off('student:kicked', handleKicked);
     };
   }, []);
 

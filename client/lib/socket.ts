@@ -4,37 +4,45 @@ let socket: Socket | null = null;
 
 export function getSocket(): Socket {
   if (!socket) {
-    // Different configuration for production vs development
+    // Force polling-only for production to avoid WebSocket issues on Render
     const isDevelopment = window.location.hostname === 'localhost';
     
     socket = io("/", {
       path: "/socket.io",
-      // Use polling first for better Render compatibility, then upgrade to websocket
-      transports: isDevelopment ? ["websocket"] : ["polling", "websocket"],
+      // FORCE polling only for Render - no websocket upgrade
+      transports: isDevelopment ? ["websocket"] : ["polling"],
       autoConnect: true,
       reconnection: true,
-      reconnectionAttempts: Infinity,
-      reconnectionDelay: 1000,
-      // Additional settings for production deployment
-      timeout: 20000,
-      forceNew: false,
-      upgrade: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 2000,
+      reconnectionDelayMax: 5000,
+      // Aggressive settings for stable connection
+      timeout: 30000,
+      forceNew: true, // Force new connection each time
+      upgrade: false, // Disable upgrade to prevent connection switching
+      rememberUpgrade: false,
     });
 
-    // Add connection debugging for production
-    if (!isDevelopment) {
-      socket.on('connect', () => {
-        console.log('Socket connected successfully');
-      });
-      
-      socket.on('disconnect', (reason) => {
-        console.log('Socket disconnected:', reason);
-      });
-      
-      socket.on('connect_error', (error) => {
-        console.error('Socket connection error:', error);
-      });
-    }
+    // Aggressive debugging and connection handling
+    socket.on('connect', () => {
+      console.log('🟢 Socket connected:', socket.id);
+    });
+    
+    socket.on('disconnect', (reason) => {
+      console.log('🔴 Socket disconnected:', reason);
+      // Force reconnect on any disconnect
+      if (reason === 'io server disconnect') {
+        socket.connect();
+      }
+    });
+    
+    socket.on('reconnect', (attemptNumber) => {
+      console.log('🔄 Socket reconnected after', attemptNumber, 'attempts');
+    });
+    
+    socket.on('connect_error', (error) => {
+      console.error('❌ Socket connection error:', error.message);
+    });
   }
   return socket;
 }

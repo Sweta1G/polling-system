@@ -35,27 +35,46 @@ import("socket.io").then(({ Server }) => {
         credentials: true,
         methods: ["GET", "POST"]
       },
-      // Enhanced configuration for better Render compatibility
-      transports: ["polling", "websocket"],
+      // FORCE polling only to prevent connection switching issues on Render
+      transports: ["polling"],
       allowEIO3: true,
-      pingTimeout: 60000,
-      pingInterval: 25000,
+      // Aggressive timeouts for stable connections
+      pingTimeout: 120000, // 2 minutes
+      pingInterval: 30000,  // 30 seconds
       upgradeTimeout: 30000,
-      // Allow polling first, then upgrade
-      allowUpgrades: true,
+      // Disable upgrades to prevent connection fluctuations
+      allowUpgrades: false,
+      // Enable session stickiness
+      cookie: {
+        name: "io",
+        httpOnly: false,
+        sameSite: "lax",
+        secure: false
+      },
     });
     
-    // Add connection logging for production debugging
+    // Force single instance behavior
+    io.engine.generateId = (req) => {
+      return req.headers['x-forwarded-for'] || req.connection.remoteAddress || Math.random().toString(36).substring(7);
+    };
+    
+    // Aggressive connection logging
     io.on('connection', (socket) => {
-      console.log(`Client connected: ${socket.id} via ${socket.conn.transport.name}`);
+      console.log(`🟢 Client connected: ${socket.id} via ${socket.conn.transport.name} from ${socket.handshake.address}`);
       
       socket.on('disconnect', (reason) => {
-        console.log(`Client disconnected: ${socket.id}, reason: ${reason}`);
+        console.log(`🔴 Client disconnected: ${socket.id}, reason: ${reason}`);
+      });
+      
+      socket.on('error', (error) => {
+        console.error(`❌ Socket error for ${socket.id}:`, error);
       });
     });
     
     const manager = new PollManager(io);
     manager.attach();
+    
+    console.log('🚀 Socket.IO server initialized with polling-only transport');
   });
 });
 
